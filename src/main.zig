@@ -10,6 +10,9 @@ pub fn main() !void {
     while (true) {
         try stdout.print("$ ", .{});
         const input = try stdin.takeSentinel('\n');
+
+        if (std.mem.eql(u8, input, "exit")) break;
+
         try stdout.print("{s}: command not found\n", .{input});
     }
 }
