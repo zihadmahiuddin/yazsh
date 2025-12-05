@@ -11,8 +11,15 @@ pub fn main() !void {
         try stdout.print("$ ", .{});
         const input = try stdin.takeSentinel('\n');
 
-        if (std.mem.eql(u8, input, "exit")) break;
+        var args = std.mem.splitScalar(u8, input, ' ');
+        const command = args.next() orelse continue;
 
-        try stdout.print("{s}: command not found\n", .{input});
+        if (std.mem.eql(u8, command, "exit")) {
+            break;
+        } else if (std.mem.eql(u8, command, "echo")) {
+            try stdout.print("{s}\n", .{args.rest()});
+        } else {
+            try stdout.print("{s}: command not found\n", .{input});
+        }
     }
 }
