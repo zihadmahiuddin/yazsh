@@ -11,7 +11,7 @@ const ControlFlow = enum {
     brk,
 };
 
-const Error = error{} || std.process.GetCwdAllocError || std.Io.Writer.Error;
+const Error = error{FileSystem} || std.fs.Dir.OpenError || std.process.GetCwdAllocError || std.Io.Writer.Error;
 
 const CommandArgIterator = std.mem.SplitIterator(u8, .scalar);
 const CommandExecutor = fn (args: *CommandArgIterator) Error!ControlFlow;
@@ -56,6 +56,22 @@ fn executePwd(args: *CommandArgIterator) Error!ControlFlow {
     return .cont;
 }
 
+fn executeCd(args: *CommandArgIterator) Error!ControlFlow {
+    const destination = args.next() orelse return .cont;
+    const dir = std.fs.cwd().openDir(destination, .{}) catch |err| switch (err) {
+        error.FileNotFound => {
+            try stdout.print("cd: {s}: No such file or directory\n", .{destination});
+            return .cont;
+        },
+        else => {
+            try stdout.print("cd: {s}: Unexpected error: {s}\n", .{ destination, @errorName(err) });
+            return .cont;
+        },
+    };
+    try dir.setAsCwd();
+    return .cont;
+}
+
 fn findExecutable(allocator: std.mem.Allocator, name: []const u8) !?[]u8 {
     const path_var = try std.process.getEnvVarOwned(allocator, "PATH");
     defer allocator.free(path_var);
@@ -78,6 +94,7 @@ pub fn main() !void {
 
     builtin_commands = BuiltinCommandMap.init(global_allocator);
 
+    try builtin_commands.put("cd", &executeCd);
     try builtin_commands.put("echo", &executeEcho);
     try builtin_commands.put("exit", &executeExit);
     try builtin_commands.put("pwd", &executePwd);
