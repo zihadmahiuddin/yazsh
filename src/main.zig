@@ -11,7 +11,7 @@ const ControlFlow = enum {
     brk,
 };
 
-const Error = error{} || std.Io.Writer.Error;
+const Error = error{} || std.process.GetCwdAllocError || std.Io.Writer.Error;
 
 const CommandArgIterator = std.mem.SplitIterator(u8, .scalar);
 const CommandExecutor = fn (args: *CommandArgIterator) Error!ControlFlow;
@@ -48,6 +48,14 @@ fn executeType(args: *CommandArgIterator) Error!ControlFlow {
     return .cont;
 }
 
+fn executePwd(args: *CommandArgIterator) Error!ControlFlow {
+    _ = args;
+    const cwd =
+        try std.process.getCwdAlloc(global_allocator);
+    try stdout.print("{s}\n", .{cwd});
+    return .cont;
+}
+
 fn findExecutable(allocator: std.mem.Allocator, name: []const u8) !?[]u8 {
     const path_var = try std.process.getEnvVarOwned(allocator, "PATH");
     defer allocator.free(path_var);
@@ -72,6 +80,7 @@ pub fn main() !void {
 
     try builtin_commands.put("echo", &executeEcho);
     try builtin_commands.put("exit", &executeExit);
+    try builtin_commands.put("pwd", &executePwd);
     try builtin_commands.put("type", &executeType);
 
     while (true) {
