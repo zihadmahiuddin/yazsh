@@ -19,6 +19,7 @@ const BuiltinCommand = struct { []const u8, *const CommandExecutor };
 const BuiltinCommandMap = std.StringHashMap(*const CommandExecutor);
 
 var builtin_commands: BuiltinCommandMap = undefined;
+var global_allocator: std.mem.Allocator = undefined;
 
 fn executeEcho(args: *CommandArgIterator) Error!ControlFlow {
     try stdout.print("{s}\n", .{args.rest()});
@@ -35,16 +36,37 @@ fn executeType(args: *CommandArgIterator) Error!ControlFlow {
     if (builtin_commands.contains(query)) {
         try stdout.print("{s} is a shell builtin\n", .{query});
     } else {
-        try stdout.print("{s}: not found\n", .{query});
+        const maybe_file_path = findExecutable(global_allocator, query) catch null;
+
+        if (maybe_file_path) |file_path| {
+            defer global_allocator.free(file_path);
+            try stdout.print("{s} is {s}\n", .{ query, file_path });
+        } else {
+            try stdout.print("{s}: not found\n", .{query});
+        }
     }
     return .cont;
+}
+
+fn findExecutable(allocator: std.mem.Allocator, name: []const u8) !?[]u8 {
+    const path_var = try std.process.getEnvVarOwned(allocator, "PATH");
+    defer allocator.free(path_var);
+    var path_iter = std.mem.splitScalar(u8, path_var, ':');
+    while (path_iter.next()) |path| {
+        const file_path = try std.fs.path.join(allocator, &[_][]const u8{ path, name });
+        errdefer allocator.free(file_path);
+        std.posix.access(file_path, std.posix.X_OK) catch continue;
+        return file_path;
+    }
+
+    return null;
 }
 
 pub fn main() !void {
     var global_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer global_arena.deinit();
 
-    const global_allocator = global_arena.allocator();
+    global_allocator = global_arena.allocator();
 
     builtin_commands = BuiltinCommandMap.init(global_allocator);
 
@@ -65,7 +87,15 @@ pub fn main() !void {
                 .cont => continue,
             }
         } else {
-            try stdout.print("{s}: command not found\n", .{input});
+            const maybe_file_path = findExecutable(global_allocator, command) catch continue;
+
+            if (maybe_file_path) |file_path| {
+                defer global_allocator.free(file_path);
+                @panic("TODO");
+            } else {
+                try stdout.print("{s}: command not found\n", .{input});
+                continue;
+            }
         }
     }
 }
