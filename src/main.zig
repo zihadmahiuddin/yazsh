@@ -57,7 +57,17 @@ fn executePwd(args: *CommandArgIterator) Error!ControlFlow {
 }
 
 fn executeCd(args: *CommandArgIterator) Error!ControlFlow {
-    const destination = args.next() orelse return .cont;
+    const destination, const allocated = dest: {
+        const dest_arg = args.next() orelse return .cont;
+        if (!std.mem.eql(u8, dest_arg, "~")) {
+            break :dest .{ dest_arg, false };
+        }
+
+        const home = std.process.getEnvVarOwned(global_allocator, "HOME") catch unreachable;
+        break :dest .{ home, true };
+    };
+    defer if (allocated) global_allocator.free(destination);
+
     const dir = std.fs.cwd().openDir(destination, .{}) catch |err| switch (err) {
         error.FileNotFound => {
             try stdout.print("cd: {s}: No such file or directory\n", .{destination});
