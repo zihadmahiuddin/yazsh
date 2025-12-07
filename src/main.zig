@@ -93,7 +93,7 @@ pub fn main() !void {
                 defer global_allocator.free(file_path);
                 @panic("TODO");
             } else {
-                try stdout.print("{s}: command not found\n", .{input});
+                try stdout.print("{s}: command not found\n", .{command});
                 continue;
             }
         }
