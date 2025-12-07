@@ -18,6 +18,8 @@ const CommandExecutor = fn (args: *CommandArgIterator) Error!ControlFlow;
 const BuiltinCommand = struct { []const u8, *const CommandExecutor };
 const BuiltinCommandMap = std.StringHashMap(*const CommandExecutor);
 
+var builtin_commands: BuiltinCommandMap = undefined;
+
 fn executeEcho(args: *CommandArgIterator) Error!ControlFlow {
     try stdout.print("{s}\n", .{args.rest()});
     return .cont;
@@ -28,16 +30,27 @@ fn executeExit(args: *CommandArgIterator) Error!ControlFlow {
     return .brk;
 }
 
+fn executeType(args: *CommandArgIterator) Error!ControlFlow {
+    const query = args.next() orelse return .cont;
+    if (builtin_commands.contains(query)) {
+        try stdout.print("{s} is a shell builtin\n", .{query});
+    } else {
+        try stdout.print("{s}: not found\n", .{query});
+    }
+    return .cont;
+}
+
 pub fn main() !void {
     var global_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer global_arena.deinit();
 
     const global_allocator = global_arena.allocator();
 
-    var builtins = BuiltinCommandMap.init(global_allocator);
+    builtin_commands = BuiltinCommandMap.init(global_allocator);
 
-    try builtins.put("echo", &executeEcho);
-    try builtins.put("exit", &executeExit);
+    try builtin_commands.put("echo", &executeEcho);
+    try builtin_commands.put("exit", &executeExit);
+    try builtin_commands.put("type", &executeType);
 
     while (true) {
         try stdout.print("$ ", .{});
@@ -46,7 +59,7 @@ pub fn main() !void {
         var args = std.mem.splitScalar(u8, input, ' ');
         const command = args.next() orelse continue;
 
-        if (builtins.get(command)) |builtin_command| {
+        if (builtin_commands.get(command)) |builtin_command| {
             switch (try builtin_command(&args)) {
                 .brk => break,
                 .cont => continue,
