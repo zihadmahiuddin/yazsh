@@ -91,7 +91,18 @@ pub fn main() !void {
 
             if (maybe_file_path) |file_path| {
                 defer global_allocator.free(file_path);
-                @panic("TODO");
+                var list = std.ArrayList([]const u8).empty;
+                defer list.deinit(global_allocator);
+
+                try list.append(global_allocator, command);
+                while (args.next()) |slice| {
+                    try list.append(global_allocator, slice);
+                }
+                var child = std.process.Child.init(list.items, global_allocator);
+                child.stdin_behavior = .Inherit;
+                child.stdout_behavior = .Inherit;
+                child.stderr_behavior = .Inherit;
+                _ = try child.spawnAndWait();
             } else {
                 try stdout.print("{s}: command not found\n", .{command});
                 continue;
